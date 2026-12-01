@@ -115,6 +115,7 @@ void Localizer::on_gps(
   const Eigen::Vector3d innovation = position - ekf_.x().segment<3>(PX);
   const UpdateResult result =
     ekf_.update_position(position, covariance, config_.gate_chi2_3dof);
+  report_update("GPS", t, result, 3);
 
   if (result.numerical_failure) {
     report_numerical_failure("GPS update", t);
@@ -174,6 +175,7 @@ void Localizer::on_vo(
     velocity_variance.cwiseMax(min_variance).asDiagonal();
   const UpdateResult result =
     ekf_.update_body_velocity(body_velocity, R, config_.gate_chi2_3dof);
+  report_update("VO", t, result, 3);
 
   if (result.numerical_failure) {
     report_numerical_failure("VO velocity update", t);
@@ -219,6 +221,7 @@ void Localizer::update_bias_from_vo_yaw(double t, double vo_yaw)
     config_.vo_yaw_rate_sigma * config_.vo_yaw_rate_sigma;
 
   const UpdateResult result = ekf_.update_bias(bias, variance, config_.gate_chi2_1dof);
+  report_update("VOyaw", t, result, 1);
   if (result.accepted) {
     ++vo_yaw_stats_.accepted;
   } else {
@@ -290,6 +293,7 @@ void Localizer::update_while_resting(double t, double gyro_z)
   const Eigen::Matrix3d R = Eigen::Matrix3d::Identity() * config_.zupt_sigma * config_.zupt_sigma;
   const UpdateResult zupt =
     ekf_.update_velocity(Eigen::Vector3d::Zero(), R, config_.gate_chi2_3dof);
+  report_update("ZUPT", t, zupt, 3);
   if (!zupt.accepted) {
     ++zupt_stats_.rejected;
     resting_ = false;
@@ -305,6 +309,7 @@ void Localizer::update_while_resting(double t, double gyro_z)
     config_.noise.gyro_noise * config_.noise.gyro_noise / sample_count +
     config_.zaru_rate_sigma * config_.zaru_rate_sigma;
   const UpdateResult zaru = ekf_.update_bias(gyro_mean, variance, config_.gate_chi2_1dof);
+  report_update("ZARU", t, zaru, 1);
   zaru.accepted ? ++zaru_stats_.accepted : ++zaru_stats_.rejected;
 }
 
@@ -394,6 +399,14 @@ bool Localizer::check_lost(SensorLink & link, double t)
     "(position sigma %.2f, %.2f m, velocity sigma %.2f m/s)",
     link.name.c_str(), t, t - link.last_stamp, sigma(PX), sigma(PY), sigma(VX));
   return true;
+}
+
+void Localizer::report_update(
+  const char * sensor, double t, const UpdateResult & result, int dof)
+{
+  if (update_observer_ && !result.numerical_failure) {
+    update_observer_(UpdateRecord{sensor, t, result.nis, dof, result.accepted});
+  }
 }
 
 void Localizer::report_numerical_failure(const char * update, double t)

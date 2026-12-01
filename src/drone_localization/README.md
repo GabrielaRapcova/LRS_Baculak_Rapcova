@@ -7,8 +7,12 @@
 > `[t, px, py, pz, vx, vy, vz, yaw, b, σ_px … σ_b]`, ENU).
 
 An eight-state EKF that fuses noisy GPS, drifting visual odometry and a biased
-yaw-rate gyro from `localization_sensor_sim`. This README grows with each
-increment; the full design document follows at the end.
+yaw-rate gyro from `localization_sensor_sim`.
+
+**The full documentation is [`DOCUMENTATION.md`](DOCUMENTATION.md)**: every
+command, the filter mathematics, the robustness features, gating statistics,
+parameters, design pros and cons, and the assignment checklist. This README is
+the development log, one section per increment.
 
 | Increment | Status |
 |---|---|
@@ -18,7 +22,7 @@ increment; the full design document follows at the end.
 | 4. ROS estimator node + evaluator | **done** |
 | 5. Outages, outlier gating (§3) | **done** |
 | 6. Flight on the estimate (§4): separate package `localization_flight` | **done** (sim-tested) |
-| 7. Documentation | – |
+| 7. Documentation | **done**: [`DOCUMENTATION.md`](DOCUMENTATION.md) |
 
 ## Code structure
 
@@ -100,11 +104,10 @@ every 2 minutes of wall time. Each report shows:
 - frame checks: GPS `map`, VO `vo_odom` → `base_link`, IMU `base_link`;
 - duplicate or out-of-order stamps, and the largest gap;
 - truth-free corruption evidence while the drone is still: GPS std (noise),
-  mean gyro Z (bias), VO displacement over the window (drift).
+  mean gyro Z (bias), VO displacement over the window (drift);
+- the real-time factor of that window.
 
 It never subscribes to ground truth or MAVROS localisation.
-
-- the real-time factor of that window.
 
 A first live run on seed 42 showed every stream at its nominal stamp rate
 (5 / 30 / 100 Hz), no frame errors and no out-of-order stamps. The gyro Z mean
@@ -525,7 +528,7 @@ Nominal flight with the final defaults (16 runs, 60 s idle): horizontal RMS
 Unit tests for §3 (`test_ekf`, `Section3.*`): a 15 s GPS outage stays finite
 and recovers without a jump; a VO dropout is carried by GPS; a vertical 5 m
 outlier is rejected even as the first fix after an outage; consecutive
-rejections re-acquire GPS; NaN inputs are ignored. **22/22 pass** (including
+rejections re-acquire GPS; NaN inputs are ignored. All 20 unit tests pass (including
 the resting-detector test).
 
 ### Testing it live (teacher's services)
@@ -551,7 +554,7 @@ The first live mission, launched about 875 s after simulator start, showed:
   Every MAVROS state change is now logged.
 - **Only 1 s on the ground before arming**, so the gyro bias rested on about
   2 s of gyro data. While hovering (yaw unobservable) yaw drifted about 2° in
-  2 min. The flight node now **settles ≥ 15 s on the ground**, until the
+  2 min. The flight node now **settles on the ground** (`ground_settle_s`, now 10 s of sim time), until the
   estimator's bias σ (published in `twist.covariance[35]`) is below
   2.5e-4 rad/s, before it captures the origin and arms.
 - **The estimator behaved as designed through the teacher-style test.** GPS

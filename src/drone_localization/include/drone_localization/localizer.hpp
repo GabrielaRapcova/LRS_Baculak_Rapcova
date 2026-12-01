@@ -8,7 +8,9 @@
 #pragma once
 
 #include <cmath>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <rclcpp/logger.hpp>
@@ -75,6 +77,16 @@ struct SensorStats
   int dropped = 0;   // too old to apply
 };
 
+// One measurement update, reported to the update observer (offline analysis).
+struct UpdateRecord
+{
+  std::string sensor;   // "GPS", "VO", "VOyaw", "ZARU" or "ZUPT"
+  double time = 0.0;    // filter time of the update [s]
+  double nis = 0.0;     // normalised innovation squared
+  int dof = 0;          // measurement dimension (chi-square degrees of freedom)
+  bool accepted = false;
+};
+
 // Tracks whether a sensor is delivering data, for loss/recovery logging.
 struct SensorLink
 {
@@ -98,6 +110,12 @@ public:
   void on_vo(
     double t, double vo_yaw, const Eigen::Vector3d & body_velocity,
     const Eigen::Vector3d & velocity_variance);
+
+  // Called after every gated measurement update; used by ekf_replay --updates.
+  void set_update_observer(std::function<void(const UpdateRecord &)> observer)
+  {
+    update_observer_ = std::move(observer);
+  }
 
   bool initialized() const {return ekf_.initialized();}
   const Ekf & ekf() const {return ekf_;}
@@ -127,9 +145,11 @@ private:
   bool mark_data(SensorLink & link, double t);
   bool check_lost(SensorLink & link, double t);
   void report_numerical_failure(const char * update, double t);
+  void report_update(const char * sensor, double t, const UpdateResult & result, int dof);
 
   LocalizerConfig config_;
   rclcpp::Logger logger_;
+  std::function<void(const UpdateRecord &)> update_observer_;
   Ekf ekf_;
 
   SensorStats gps_stats_, vo_stats_, vo_yaw_stats_, zaru_stats_, zupt_stats_;

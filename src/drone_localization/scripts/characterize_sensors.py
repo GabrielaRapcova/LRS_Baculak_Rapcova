@@ -52,6 +52,10 @@ def plot_rates(data, out):
         ax.set_xlabel('sim time [s]')
         ax.set_ylabel('stamp interval [ms]')
         ax.legend(loc='upper right', fontsize=8)
+        # Plain millisecond ticks around the nominal period (no offset notation).
+        ax.ticklabel_format(axis='y', useOffset=False, style='plain')
+        period = 1000.0 / nominal
+        ax.set_ylim(min(0.5 * period, dt.min() - 1.0), max(1.5 * period, dt.max() + 1.0))
     fig.tight_layout()
     fig.savefig(os.path.join(out, 'rates.png'), dpi=130)
     plt.close(fig)
@@ -95,8 +99,10 @@ def plot_vo(data, out):
     axes[1].set_ylabel('VO yaw drift [deg]')
     for i, name in enumerate(('bx', 'by', 'bz')):
         scale, bias = v['vb_fit'][i]
+        # The scale is only measurable while moving along that axis.
+        scale_text = 'n/a (not moving)' if np.isnan(scale) else f'{scale:.3f}'
         axes[2].plot(t, v['vb_err'][:, i], lw=0.5,
-                     label=f'{name}: scale {scale:.3f}, bias {bias:+.3f} m/s')
+                     label=f'{name}: scale {scale_text}, bias {bias:+.3f} m/s')
     axes[2].set_ylabel('VO body vel - truth [m/s]')
     axes[2].set_xlabel('time [s]')
     axes[2].legend(fontsize=8)

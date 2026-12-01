@@ -4,6 +4,8 @@
 `/localization/estimate`** (from `drone_localization`) as position and yaw
 feedback. It is a standalone node; the A1 `mission_executor` is not used.
 
+Full documentation of both packages: [`../drone_localization/DOCUMENTATION.md`](../drone_localization/DOCUMENTATION.md).
+
 ```
  /localization/gps ─┐
  /localization/vo  ─┼─► localization_estimator ──► /localization/estimate ──► estimated_mission ──► /mavros/setpoint_raw/local ──► MAVROS ──► ArduPilot

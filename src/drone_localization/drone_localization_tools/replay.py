@@ -57,17 +57,35 @@ def to_events(data, sensors=('imu', 'gps', 'vo')):
 
 def run(data, sensors=('imu', 'gps', 'vo'), overrides=None, binary=None, every=1):
     """Run ekf_replay on ``data``; return (estimate rows, every ``every``-th; stderr text)."""
+    est, log, _ = run_with_updates(data, sensors, overrides, binary)
+    return est[::every], log
+
+
+def run_with_updates(data, sensors=('imu', 'gps', 'vo'), overrides=None, binary=None):
+    """Like :func:`run`, plus every gated measurement update.
+
+    The updates are returned as ``{sensor: array of rows t, nis, dof, accepted}``.
+    """
     with tempfile.NamedTemporaryFile('w', suffix='.csv', delete=False) as events:
         events.write('\n'.join(to_events(data, sensors)) + '\n')
+    updates_path = events.name + '.updates'
     try:
-        args = [find_binary(binary), events.name]
+        args = [find_binary(binary), events.name, '--updates', updates_path]
         args += [f'{key}={value}' for key, value in (overrides or {}).items()]
         result = subprocess.run(args, capture_output=True, text=True, check=True)
+        updates = {}
+        with open(updates_path) as f:
+            next(f)  # header
+            for line in f:
+                sensor, *values = line.strip().split(',')
+                updates.setdefault(sensor, []).append([float(v) for v in values])
     finally:
         os.unlink(events.name)
+        if os.path.exists(updates_path):
+            os.unlink(updates_path)
     rows = [[float(v) for v in line.split(',')] for line in result.stdout.splitlines()[1:]]
     estimate = np.array(rows) if rows else np.zeros((0, len(EST_COLUMNS)))
-    return estimate[::every], result.stderr
+    return estimate, result.stderr, {k: np.array(v) for k, v in updates.items()}
 
 
 def score(est, truth, gyro_bias=None, skip_s=0.0):
