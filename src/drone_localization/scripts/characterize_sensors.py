@@ -52,6 +52,10 @@ def plot_rates(data, out):
         ax.set_xlabel('sim time [s]')
         ax.set_ylabel('stamp interval [ms]')
         ax.legend(loc='upper right', fontsize=8)
+        # Plain millisecond ticks around the nominal period (no offset notation).
+        ax.ticklabel_format(axis='y', useOffset=False, style='plain')
+        period = 1000.0 / nominal
+        ax.set_ylim(min(0.5 * period, dt.min() - 1.0), max(1.5 * period, dt.max() + 1.0))
     fig.tight_layout()
     fig.savefig(os.path.join(out, 'rates.png'), dpi=130)
     plt.close(fig)
@@ -95,8 +99,10 @@ def plot_vo(data, out):
     axes[1].set_ylabel('VO yaw drift [deg]')
     for i, name in enumerate(('bx', 'by', 'bz')):
         scale, bias = v['vb_fit'][i]
+        # The scale is only measurable while moving along that axis.
+        scale_text = 'n/a (not moving)' if np.isnan(scale) else f'{scale:.3f}'
         axes[2].plot(t, v['vb_err'][:, i], lw=0.5,
-                     label=f'{name}: scale {scale:.3f}, bias {bias:+.3f} m/s')
+                     label=f'{name}: scale {scale_text}, bias {bias:+.3f} m/s')
     axes[2].set_ylabel('VO body vel - truth [m/s]')
     axes[2].set_xlabel('time [s]')
     axes[2].legend(fontsize=8)
@@ -135,7 +141,7 @@ def plot_trajectory(data, out):
     if 'vo' in data:
         ax.plot(data['vo'][:, 1], data['vo'][:, 2], lw=1.0, label='VO')
     if 'est' in data:
-        ax.plot(data['est'][:, 1], data['est'][:, 2], lw=1.2, label='estimate')
+        ax.plot(data['est'][:, 1], data['est'][:, 2], lw=1.2, label='estimate (recorded)')
     ax.set_aspect('equal')
     ax.set_xlabel('x ENU [m]')
     ax.set_ylabel('y ENU [m]')
@@ -157,7 +163,8 @@ def print_summary(name, summary):
     if 'vo' in summary:
         v = summary['vo']
         print(f"  VO    drift {v['final_drift_m']:.3f} m in {v['duration_s']:.0f} s "
-              f"({v['drift_rate_m_per_min']:.3f} m/min), yaw drift {v['final_yaw_drift_deg']:+.2f} deg")
+              f"({v['drift_rate_m_per_min']:.3f} m/min), "
+              f"yaw drift {v['final_yaw_drift_deg']:+.2f} deg")
         print('        body-vel (scale, bias): '
               + ', '.join(f'({s:.3f}, {b:+.4f})' for s, b in v['body_velocity_scale_bias']))
     if 'gyro' in summary:
@@ -201,7 +208,8 @@ def main():
         if 'truth' in data and 'truth' in data_b:
             rep = an.reproducibility(data, data_b)
             print(f"\n  GPS error sequence, first {rep['samples']} samples: "
-                  f"correlation {rep['correlation']:+.3f}, max |diff| {rep['max_abs_diff_m']:.3f} m")
+                  f"correlation {rep['correlation']:+.3f}, "
+                  f"max |diff| {rep['max_abs_diff_m']:.3f} m")
             print('  (same seed -> correlation ~1 and identical hidden biases; '
                   'different seed -> ~0 and different biases)')
             result['reproducibility'] = rep
