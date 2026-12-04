@@ -440,13 +440,25 @@ of 5 real outliers would widen P briefly.
 
 ## 5. Flight on the estimate (§4)
 
-**A separate node instead of the A1 `mission_executor`.** The A1 node is built
-around MAVROS local position as feedback and around the A1 mission files. Rewiring it would
-leave a forbidden input one remap away. A small dedicated node makes it provable
-from `ros2 node info` that the only position feedback is
-`/localization/estimate`. It also runs in its own process, so filter work never
-delays setpoints. **Con:** the A1 node is not reused, although the common rules
-describe A2 as extending it.
+**A separate node instead of extending the A1 `mission_executor`.** The A1 node
+was built for MAVROS localisation: it subscribes to `/mavros/local_position/pose`
+and `velocity_local` (the outdoor node also to `global_position/*` and
+`compass_hdg`), all forbidden here. Its timing uses wall-clock timers and
+`steady_clock` (waypoint stability, heading, ground and landing timeouts), which
+run about 10× too fast in simulation time at the real-time factor of about 0.1
+seen with this world. Its missions are absolute Gazebo waypoints from a CSV
+file, while A2 flies offsets from an origin captured at runtime. It also sends
+position setpoints (the `setpoint_raw/local` mask ignores velocity and yaw rate),
+so ArduPilot closes the position loop on its own EKF; even with the estimate as
+input, that node would only decide when a waypoint is reached. Extending it
+would mean replacing its feedback, its time base, its mission model and its
+setpoint type, which is most of the node. A new 660-line node uses simulation time throughout and has
+exactly one position input, `/localization/estimate`, which `ros2 node info`
+proves. It runs in its own process, so filter work never delays setpoints; this
+goes further than A1's separate callback groups. **Con:** the A1 code is not
+reused, although the common rules describe A2 as extending it. If that is
+required, the alternative is a `pose_source` parameter in the A1 node, but its
+wall-clock timers would then have to move to simulation time as well.
 
 **Velocity and yaw-rate setpoints, not position setpoints.** With position
 setpoints, ArduPilot would close the position loop on its own EKF. With
@@ -607,8 +619,6 @@ Eight fixed replays are bit-identical before and after every refactor.
 - **VO's hidden biases grow with simulator uptime.** Start the sensor launch
   shortly before the mission.
 - **Takeoff and LAND run on ArduPilot's own EKF** (allowed services).
-- **Only one ROS 2 distribution built and tested so far**; a Humble build is
-  still to be checked.
 - **Two estimators can be started by mistake** (section 6.1). The estimator warns, but
   does not stop either one.
 
@@ -789,7 +799,7 @@ ros2 topic echo /localization/estimate_state --field data
 | Requirement | Section |
 |---|---|
 | Sensor-data QoS, header stamps, frame checks, body-frame VO | 2, 3.3 |
-| Rates, GPS noise, VO drift, gyro bias; second seed | 2 (moving and second-seed recordings not yet made) |
+| Rates, GPS noise, VO drift, gyro bias; second seed | 2 |
 | No truth or MAVROS localisation in estimator or controller | 1 |
 | State `[x, y, z, vx, vy, vz, yaw, gyro_bias]`, constant velocity, gyro − bias, Δt from stamps | 3.1 |
 | P maintained; Q and R configurable | 3.1, 3.5, App. B |
@@ -805,4 +815,4 @@ ros2 topic echo /localization/estimate_state --field data
 | Rejections and timeouts logged, not at sensor rate | 4 |
 | Origin from a valid estimate; 2 m; two laps; 0.5 m/s; land; unattended | 5, 6.1 |
 | Choices, pros and cons, diagrams | 1, 3–5 |
-| Recording of characterisation, outlier, outage and complete flight | not yet included |
+| Characterisation, outlier rejection, outage and complete flight shown | demonstrated live at the defence; 2, 6 |
