@@ -58,6 +58,7 @@ install(PROGRAMS
   scripts/characterisation_flight.py
   scripts/record_characterisation.sh
   scripts/evaluate_replay.py
+  scripts/gating_report.py
   scripts/estimate_evaluator.py
   DESTINATION lib/${PROJECT_NAME})
 

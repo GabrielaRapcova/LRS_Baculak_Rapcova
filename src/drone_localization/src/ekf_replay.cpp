@@ -9,6 +9,8 @@
 //   t,x,y,z,vx,vy,vz,yaw,bias,sx,sy,sz,svx,svy,svz,syaw,sbias   (state, then sigmas)
 //
 // Parameters can be overridden as key=value, e.g. `ekf_replay events.csv accel_xy=0.2`.
+// `--updates FILE` also writes every gated measurement update as
+//   sensor,t,nis,dof,accepted
 // Logs and statistics go to stderr.
 
 #include <cstdio>
@@ -86,11 +88,14 @@ void print_row(const Localizer & localizer)
 int main(int argc, char ** argv)
 {
   std::string path;
+  std::string updates_path;
   LocalizerConfig config;
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     const auto equals = arg.find('=');
-    if (equals == std::string::npos) {
+    if (arg == "--updates" && i + 1 < argc) {
+      updates_path = argv[++i];
+    } else if (equals == std::string::npos) {
       path = arg;
     } else if (!set_parameter(config, arg.substr(0, equals), std::atof(arg.c_str() + equals + 1))) {
       std::fprintf(stderr, "unknown parameter '%s'\n", arg.c_str());
@@ -100,11 +105,21 @@ int main(int argc, char ** argv)
 
   std::ifstream file(path);
   if (!file) {
-    std::fprintf(stderr, "usage: ekf_replay EVENTS.csv [key=value ...]\n");
+    std::fprintf(stderr, "usage: ekf_replay EVENTS.csv [--updates FILE] [key=value ...]\n");
     return 1;
   }
 
   Localizer localizer(config, rclcpp::get_logger("ekf_replay"));
+  std::ofstream updates;
+  if (!updates_path.empty()) {
+    updates.open(updates_path);
+    updates.precision(10);
+    updates << "sensor,t,nis,dof,accepted\n";
+    localizer.set_update_observer([&updates](const drone_localization::UpdateRecord & u) {
+        updates << u.sensor << ',' << u.time << ',' << u.nis << ',' << u.dof << ','
+                << (u.accepted ? 1 : 0) << '\n';
+      });
+  }
   std::printf("t,x,y,z,vx,vy,vz,yaw,bias,sx,sy,sz,svx,svy,svz,syaw,sbias\n");
 
   std::string text;
