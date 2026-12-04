@@ -4,7 +4,7 @@
 `/localization/estimate`** (from `drone_localization`) as position and yaw
 feedback. It is a standalone node; the A1 `mission_executor` is not used.
 
-Full documentation of both packages: [`../drone_localization/DOCUMENTATION.md`](../drone_localization/DOCUMENTATION.md).
+Assignment 2 documentation for both packages, including the live-flight results: [`ros2_ws/A2_LOCALIZATION_DOCUMENTATION.md`](../../A2_LOCALIZATION_DOCUMENTATION.md) (sections 5 and 6.1).
 
 ```
  /localization/gps ─┐
@@ -77,8 +77,9 @@ scripts/run_sitl.sh
 scripts/run_mavros.sh
 ros2 launch localization_sensor_sim localization_sensors.launch.py seed:=42
 
-# ros2_ws:
+# ros2_ws (this launch already starts the estimator; do not also run localization.launch.py):
 ros2 launch localization_flight mission.launch.py evaluator:=true
+ros2 launch localization_flight mission.launch.py params:=FILE mission_params:=FILE evaluation_dir:=DIR
 # teacher's outage test during a middle leg:
 ros2 service call /localization/set_gps_enabled std_srvs/srv/SetBool "{data: false}"
 ros2 service call /localization/set_gps_enabled std_srvs/srv/SetBool "{data: true}"

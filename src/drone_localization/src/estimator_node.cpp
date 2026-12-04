@@ -52,6 +52,7 @@ public:
       declare_parameter<std::string>("imu_topic", "/localization/imu"), sensor_qos,
       [this](sensor_msgs::msg::Imu::ConstSharedPtr msg) {on_imu(*msg);});
 
+    estimate_topic_ = estimate_topic;
     estimate_pub_ = create_publisher<nav_msgs::msg::Odometry>(estimate_topic, 10);
     state_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>(estimate_topic + "_state", 10);
 
@@ -235,10 +236,19 @@ private:
       vo.accepted, vo.rejected, localizer_.vo_link().lost ? " [LOST]" : "",
       localizer_.vo_yaw_stats().accepted, localizer_.zaru_stats().accepted,
       localizer_.resting() ? " (resting)" : "");
+
+    // A second estimator on the same topic would interleave two filters in the controller,
+    // e.g. when localization.launch.py runs next to mission.launch.py (which includes it).
+    const size_t publishers = count_publishers(estimate_topic_);
+    if (publishers > 1) {
+      RCLCPP_WARN(get_logger(),
+        "%zu nodes publish %s: another estimator is running. Start only one "
+        "(mission.launch.py already starts the estimator).", publishers, estimate_topic_.c_str());
+    }
   }
 
   Localizer localizer_;
-  std::string map_frame_, body_frame_, vo_frame_;
+  std::string map_frame_, body_frame_, vo_frame_, estimate_topic_;
   double status_period_ = 5.0;
   double next_status_time_ = 0.0;
   double gyro_z_ = 0.0;
